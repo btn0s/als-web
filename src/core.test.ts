@@ -6,10 +6,12 @@ import { expect, it } from 'vitest'
 import { Bone, Matrix4 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import {
+  ALS_DEFAULT_MANTLING_SETTINGS_BY_TYPE,
   ALS_STANDING_CAPSULE_HALF_HEIGHT,
   AlsRemoteCharacter,
   createAlsAnimation,
   type AlsCharacterSnapshot,
+  type LocalPoseBuffer,
   type RigBone,
 } from './core'
 
@@ -112,7 +114,7 @@ it('keeps src/core.ts free of React, R3F, drei, Rapier, and Vite-only raw import
   expect(rawImports).toEqual([])
 })
 
-it('evaluates renderer-free ALS poses from snapshots alone via createAlsAnimation', async () => {
+async function loadSkmAlsRig() {
   const bytes = readFileSync(new URL('../public/assets/skm-als.glb', import.meta.url))
   const gltf = await new GLTFLoader().parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
@@ -132,8 +134,27 @@ it('evaluates renderer-free ALS poses from snapshots alone via createAlsAnimatio
       scale: [node.scale.x, node.scale.y, node.scale.z],
     })
   })
+  return { bones, animations: gltf.animations }
+}
 
-  const animation = createAlsAnimation(bones, gltf.animations)
+function expectFiniteUnitRotations(pose: LocalPoseBuffer) {
+  expect(pose.data.every(Number.isFinite)).toBe(true)
+  for (let i = 0; i < pose.boneCount; i++) {
+    const r = pose.rotations
+    const length = Math.hypot(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3])
+    expect(Math.abs(length - 1)).toBeLessThan(1e-3)
+  }
+}
+
+function maxPoseDelta(a: ArrayLike<number>, b: ArrayLike<number>) {
+  let max = 0
+  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i] - b[i]))
+  return max
+}
+
+it('evaluates renderer-free ALS poses from snapshots alone via createAlsAnimation', async () => {
+  const { bones, animations } = await loadSkmAlsRig()
+  const animation = createAlsAnimation(bones, animations)
   const driver = new AlsRemoteCharacter()
   const model = new Matrix4().identity().elements
 
@@ -170,4 +191,60 @@ it('evaluates renderer-free ALS poses from snapshots alone via createAlsAnimatio
   expect(animation.pose.data.every(Number.isFinite)).toBe(true)
   expect(Number.isFinite(animation.rotationYawSpeed())).toBe(true)
   expect(animation.pose.data.some((value, index) => Math.abs(value - initialData[index]) > 1e-3)).toBe(true)
+})
+
+it('lets a renderer-free host play, scrub, and stop the ALS mantling montage', async () => {
+  const { bones, animations } = await loadSkmAlsRig()
+  const animation = createAlsAnimation(bones, animations)
+  const driver = new AlsRemoteCharacter()
+  const model = new Matrix4().identity().elements
+  const settings = ALS_DEFAULT_MANTLING_SETTINGS_BY_TYPE.Low
+  const dt = 1 / 60
+
+  let seq = 0
+  const step = (action: AlsCharacterSnapshot['action'], actionSeq: number) => {
+    driver.apply({
+      t: seq / 60,
+      seq: seq++,
+      pos: [0, ALS_STANDING_CAPSULE_HALF_HEIGHT, 0],
+      vel: [0, 0, 0],
+      actorYaw: 0,
+      viewYaw: 0,
+      viewPitch: 0,
+      gait: 'walking',
+      stance: 'standing',
+      rotationMode: 'viewDirection',
+      aiming: false,
+      locomotionMode: 'grounded',
+      overlay: 'default',
+      action,
+      actionSeq,
+      animation: { hasInput: false, inputYaw: 0, crouchingAmount: 0 },
+    })
+    animation.refresh(dt, driver, model)
+  }
+
+  for (let frame = 0; frame < 30; frame++) step('none', 0)
+  expectFiniteUnitRotations(animation.pose)
+  const idle = Float32Array.from(animation.pose.data)
+
+  expect(animation.mantlingMontage.play(settings, 0)).not.toBeNull()
+  const mantleFrames = Math.floor((settings.Montage.PlayLength * 0.5) / dt)
+  let peakDelta = 0
+  for (let frame = 1; frame <= mantleFrames; frame++) {
+    expect(animation.mantlingMontage.montageSetPosition(settings, frame * dt)).toBe(true)
+    step('mantle', 1)
+    expectFiniteUnitRotations(animation.pose)
+    peakDelta = Math.max(peakDelta, maxPoseDelta(animation.pose.data, idle))
+  }
+  expect(peakDelta).toBeGreaterThan(0.05)
+
+  expect(animation.mantlingMontage.montageStop(settings, settings.Montage.BlendOut.BlendTime)).toBe(true)
+  const blendOutFrames = Math.ceil(settings.Montage.BlendOut.BlendTime / dt) + 30
+  for (let frame = 0; frame < blendOutFrames; frame++) {
+    step('none', 1)
+    expectFiniteUnitRotations(animation.pose)
+  }
+  expect(animation.mantlingMontage.montageSetPosition(settings, 0)).toBe(false)
+  expect(maxPoseDelta(animation.pose.data, idle)).toBeLessThan(peakDelta)
 })
