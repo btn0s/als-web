@@ -1,6 +1,7 @@
 import type { AlsGroundPredictionCapsuleSweep } from '../als/State/AlsInAirState'
 import type { ConsumerOverlayStates } from '../als/AnimGraph/consumerOverlayStates'
-import type { AlsRagdollingSettings } from '../als/Settings/AlsRagdollingSettings'
+import { ALS_RAGDOLLING_SETTINGS, type AlsRagdollingSettings } from '../als/Settings/AlsRagdollingSettings'
+import { createAlsCharacter } from '../als/AlsCharacter'
 import { notifyAlsAnimNotifyStateSetLocomotionActionBegin, notifyAlsAnimNotifyStateSetLocomotionActionEnd } from '../als/Notifies/AlsAnimNotifyState_SetLocomotionAction'
 import { useAlsRagdoll } from './useAlsRagdoll'
 import { ALS_CHARACTER_COLLISION_GROUPS, type AlsRagdollHandle } from '../engine/rapierAlsRagdoll'
@@ -85,7 +86,10 @@ export function AlsRemoteActor({ renderCharacter, collisionGroups = ALS_CHARACTE
   // Render separately from Rapier's interpolated object: network interpolation already owns
   // presentation. This avoids smoothing snapshots a second time at fixed physics frequency.
   const root = useRef<Group>(null)
-  const driver = useMemo(() => new AlsRemoteCharacter(ragdollingSettings), [ragdollingSettings])
+  const character = useMemo(() => createAlsCharacter({ settings: {
+    Ragdolling: { ...ALS_RAGDOLLING_SETTINGS, ...ragdollingSettings },
+  } }), [ragdollingSettings])
+  const driver = useMemo(() => new AlsRemoteCharacter({ character }), [character])
   const sweep = useMemo(() => createRapierAlsCapsuleSweep({ world,
     Capsule: rapier.Capsule, Ray: rapier.Ray,
     resolveExcludeRigidBody: () => body.current,
@@ -109,7 +113,7 @@ export function AlsRemoteActor({ renderCharacter, collisionGroups = ALS_CHARACTE
   const animation = useMemo(() => createWorkerAnimation(scene, gltf.animations, overlayStates, lodTrace, predictionSweep),
     [scene, gltf.animations, predictionSweep, lodTrace, overlayStates])
   useEffect(() => animation.connect(), [animation])
-  const ragdoll = useAlsRagdoll(driver.character, animation, body, standing, crouching, ragdollRef, worldTime)
+  const ragdoll = useAlsRagdoll(character, animation, body, standing, crouching, ragdollRef, worldTime)
   const warned = useRef(new Set<string>())
   const active = useRef(false)
   const cosmeticRagdoll = useRef(false)
@@ -216,8 +220,8 @@ export function AlsRemoteActor({ renderCharacter, collisionGroups = ALS_CHARACTE
     animation.refresh(tick.delta, driver.controls, false, tick.evaluate)
     onAnimationClock?.(animation.clock)
     for (const event of animation.getUpMontage.takeNotifyEvents()) {
-      if (event.notifyEventType === 'Begin') notifyAlsAnimNotifyStateSetLocomotionActionBegin(driver.character, event)
-      else notifyAlsAnimNotifyStateSetLocomotionActionEnd(driver.character, event)
+      if (event.notifyEventType === 'Begin') notifyAlsAnimNotifyStateSetLocomotionActionBegin(character, event)
+      else notifyAlsAnimNotifyStateSetLocomotionActionEnd(character, event)
     }
 
   }, ALS_FRAME_PRIORITY.Animation)

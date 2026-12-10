@@ -1,6 +1,4 @@
-import { useMemo } from 'react'
-import * as THREE from 'three'
-import { readAlsCharacterGltf } from '../../app/AlsCharacterGltf'
+import type * as THREE from 'three'
 import { sampleRichCurve } from '../../engine/richCurve'
 import type { RichCurveKey } from '../../engine/richCurve'
 
@@ -369,11 +367,6 @@ export function buildLocomotionProfile(animations: THREE.AnimationClip[]): Locom
   return profile
 }
 
-/** Hook form: derives the profile from the cached ALS character GLB. */
-export function useLocomotionProfile(): LocomotionProfile {
-  const { animations } = readAlsCharacterGltf(MODEL_PATH)
-  return useMemo(() => buildLocomotionProfile(animations), [animations])
-}
 
 /**
  * Pace tuning (Leva). Multipliers on the clips' authored ground speed — 1 = authored; feet stay
