@@ -13,6 +13,14 @@ export type { AlsCharacterSnapshot } from './als/AlsCharacterSnapshot'
 export { ALS_STANDING_CAPSULE_HALF_HEIGHT } from './als/AlsCharacterAnimation'
 export type { LocalPoseBuffer } from './engine/poseBuffer'
 export type { RigBone } from './engine/rig'
+export type { AlsMantlingMontageBridge } from './als/AlsAnimationCore'
+export {
+  ALS_DEFAULT_MANTLING_SETTINGS_BY_TYPE,
+  ALS_MANTLING_SETTINGS,
+  selectAlsMantlingSettings,
+  type AlsMantlingSettings,
+  type AlsMantlingType,
+} from './als/Settings/AlsMantlingSettings'
 
 /** Evaluate ALS against a named skeleton and publish local TRS buffers in rig order. */
 export function createAlsAnimation(
@@ -49,6 +57,8 @@ export function createAlsAnimation(
     boneNames: rig.boneNames.slice(0, rig.physicalBoneCount),
     pose,
     jump: graph.jump,
+    /** Snapshots set LocomotionAction Mantling but carry no montage; hosts start/scrub/stop it here. */
+    mantlingMontage: graph.mantlingMontage,
     rotationYawSpeed: () => graph.getCurveValue(ROTATION_YAW_SPEED_CURVE_NAME),
     reset: graph.MarkTeleported,
     refresh(delta: number, driver: AlsRemoteCharacter, model: ArrayLike<number>) {

@@ -1,5 +1,5 @@
 import mantlingContentSource
-  from '../../../scripts/extract-als/mantling-content.json?raw'
+  from '../../../scripts/extract-als/mantling-content.json' with { type: 'json' }
 import type { AlphaBlendOption } from '../../engine/alphaBlend'
 import type {
   RichCurveInterpolation,
@@ -246,9 +246,8 @@ interface SerializedMantlingContent {
 }
 
 const CENTIMETRES_PER_METRE = 100
-const mantlingContent = JSON.parse(
-  mantlingContentSource,
-) as SerializedMantlingContent
+const mantlingContent =
+  mantlingContentSource as unknown as SerializedMantlingContent
 
 function compileInterpolation(value: string): RichCurveInterpolation {
   switch (value) {
